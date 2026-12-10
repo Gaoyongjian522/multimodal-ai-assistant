@@ -1,0 +1,21 @@
+# 模型权重与运行时缓存（体积大，不入库）
+models/
+temp_files/
+data/vector_store/
+data/history/
+data/personal_memory.json
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 日志与本地环境配置
+*.log
+.env
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+Thumbs.db

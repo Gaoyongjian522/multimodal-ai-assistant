@@ -1,0 +1,115 @@
+# ============================================================
+# 多模态 AI 助手 - 依赖清单（完整六阶段）
+# 环境：conda env "multimodal_ai"，Python 3.10
+# 安装：pip install -r requirements.txt
+# ============================================================
+#
+# 【重要】torch 三行带 +cu126 标记，必须配合下面的 --extra-index-url 使用，
+#         否则 pip 会装成 CPU 版（Windows 上 PyPI 默认 torch wheel 就是 CPU 版）。
+#
+# 【安装建议】本机实测：pip 解析这套依赖会触发大量 backtracking（15 分钟无进展），
+#         改用 uv 后 90 秒完成。推荐：
+#             pip install uv
+#             uv pip install -r requirements.txt
+#
+# 【CPU-only 用户】把 torch / torchvision / torchaudio 三行的 "+cu126" 删掉，
+#         并注释掉 --extra-index-url 行，可省约 2.5 GB 下载量。
+
+--extra-index-url https://download.pytorch.org/whl/cu126
+
+# ---------- 1. 深度学习基础（CUDA 12.6 构建）----------
+torch==2.7.1+cu126
+torchvision==0.22.1+cu126
+torchaudio==2.7.1+cu126
+
+# ---------- 2. 语音识别（阶段 02）----------
+# FunASR 官方框架，加载 iic/SenseVoiceSmall
+funasr>=1.1.0
+modelscope>=1.15.0
+librosa>=0.10.0
+soundfile>=0.12.1
+# VAD。webrtcvad 需要 C++ 编译环境；
+# 无编译环境时用 webrtcvad-wheels（本项目采用，免编译）
+webrtcvad-wheels>=2.0.10
+
+# ---------- 3. 文本大模型（阶段 03）----------
+# Qwen3-4B-Instruct-2507 的 GGUF int4 量化版，必须用 llama.cpp 加载，
+# transformers 无法读取 .gguf 文件。
+#
+# ⚠️ 必须安装 **CUDA 版**，默认的 PyPI wheel 是纯 CPU 版！
+#    判断方法：加载时 verbose 输出里若只有
+#      llama_context: backend_ptrs.size() = 1
+#    说明只有 CPU 后端，n_gpu_layers 形同虚设 —— 4B 模型会掉到约 2 字/秒
+#    （实测单轮问答 78 秒，慢到像卡死）。
+#
+# 正确安装（Windows + CUDA 12.x，本项目实测 0.3.35-cu125 + torch cu126）：
+#   pip install "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.35-cu125/llama_cpp_python-0.3.35-py3-none-win_amd64.whl" --force-reinstall
+#   可用版本见 https://abetlen.github.io/llama-cpp-python/whl/cu125/llama-cpp-python/
+#   （cu126 索引不存在，最高到 cu125；CUDA 12.5 的 wheel 在 12.6 驱动上可正常运行）
+#
+# 安装后务必验证：加载日志应出现
+#   ggml_cuda_init: found 1 CUDA devices ...
+#   load_tensors: layer N assigned to device CUDA0
+# 实测速度：CPU 1.9 字/秒 → CUDA 约 34~42 字/秒（提升约 20 倍）
+#
+# 注意副作用：该 wheel 会把 numpy 升到 2.x，而 mediapipe 0.10.21 需要 numpy<2，
+# 装完必须执行：pip install "numpy==1.26.4"
+llama-cpp-python==0.3.35
+numpy==1.26.4        # mediapipe 0.10.x 要求 <2，不要升级到 2.x
+
+# ---------- 4. 视觉理解（阶段 04）----------
+# Qwen2.5-VL 需要 transformers>=4.51，否则报 KeyError: 'qwen2_5_vl'
+transformers>=4.51.0
+qwen-vl-utils>=0.0.10
+accelerate>=1.0.0
+# 8GB 显存下把 3B VL 模型 4bit 量化进 GPU 必需；否则 bfloat16 约 7GB 只能放 CPU，
+# 不仅要求 8GB 空闲内存，推理还极慢（实测 CPU 157 秒/GPU 2.5 秒）
+bitsandbytes>=0.43.0
+av>=13.0.0
+
+# ---------- 5. 文本嵌入与向量检索（阶段 03/06）----------
+sentence-transformers>=3.0.0
+faiss-cpu>=1.8.0
+
+# ---------- 6. 音视频采集（阶段 01）----------
+opencv-python>=4.9.0
+pyaudio>=0.2.13
+Pillow>=10.0.0
+# 注意：numpy 已在第 3 节锁定为 1.26.4（mediapipe 要求 <2），此处不再重复声明
+
+# ---------- 7. 语音合成（阶段 04）----------
+edge-tts>=7.0.0
+pygame>=2.5.0
+
+# ---------- 8. 人体检测与手势（阶段 05）----------
+# 必须锁 0.10.x：mediapipe 1.0 移除了 mp.solutions API，
+# HumanDetector 依赖 solutions.pose / hands / face_detection
+mediapipe==0.10.21
+# 手势音量调节的退化方案（pycaw 不可用时模拟音量键）
+pyautogui>=0.9.54
+
+# ---------- 9. 图形界面（阶段 05/06）----------
+PyQt5>=5.15.10
+
+# ---------- 10. 文档解析（阶段 03）----------
+# PyMuPDF 而非 PyPDF2：中文 PDF 不乱码
+PyMuPDF>=1.23.0
+# 知识库语料中的 Word 文档解析（正文段落 + 表格文字）
+python-docx>=1.1.0
+
+# ---------- 11. 常用工具 ----------
+tqdm>=4.66.0
+PyYAML>=6.0
+scipy>=1.11.0
+psutil>=5.9.0
+python-dotenv>=1.0.0
+
+# ---------- 12. 语音交互增强（2026-09-15 新增） ----------
+# TTS 播放：pygame 提供 mixer，缺失时语音能合成但放不出声
+# （pygame 已在第 7 节声明，此处不重复）
+# 手势音量调节：Windows Core Audio 控制
+pycaw>=20230407
+comtypes>=1.2.0
+# 领域词表纠错：拼音比对 + 中文分词
+pypinyin>=0.50.0
+jieba>=0.42.1
